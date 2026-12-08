@@ -605,3 +605,6 @@ table.targets td input { width: 58px; }
 .od-table th { text-align: right; color: var(--muted); font-weight: 600; font-size: 0.75rem; padding: 6px 4px; }
 .od-table td { text-align: right; padding: 8px 4px; border-top: 1px solid var(--border); }
 .od-table th:first-child, .od-table td:first-child { text-align: left; }
+
+.lift-summary.static { cursor: default; }
+.test-hint { margin: 0 0 12px; }

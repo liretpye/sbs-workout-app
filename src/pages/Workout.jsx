@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { planForLift, previewNextTM, mround, detectCurrentWeek } from '../lib/program.js';
-import { upsertLog, upsertAccessory, deleteAccessory } from '../lib/store.js';
+import { planForLift, previewNextTM, mround, detectCurrentWeek, maxFromTestSet, needsTestSet } from '../lib/program.js';
+import { upsertLog, upsertAccessory, deleteAccessory, saveLift } from '../lib/store.js';
 
 export default function Workout({ data, setData }) {
   const { settings, lifts, programDays, logs, accessories } = data;
@@ -136,7 +136,7 @@ function DaySummary({ day, week, variant, cycle, dayLifts, logs, settings }) {
             <button className="ds-row" onClick={() => jump(lift.id)}>
               <span className={`ds-check ${done ? 'done' : ''}`}>{done ? '✓' : ''}</span>
               <span className="ds-name">{lift.name}</span>
-              <span className="ds-rx">{fmt(entry.weight)} {u} · {entry.setGoal}×{entry.repsPerSet}</span>
+              <span className="ds-rx">{needsTestSet(lift) ? 'test set' : `${fmt(entry.weight)} ${u} · ${entry.setGoal}×${entry.repsPerSet}`}</span>
             </button>
           </li>
         ))}
@@ -147,7 +147,79 @@ function DaySummary({ day, week, variant, cycle, dayLifts, logs, settings }) {
 
 /* ---------- lift card ---------- */
 
-function LiftCard({ lift, week, day, variant, cycle, settings, logs, setData }) {
+function LiftCard(props) {
+  return needsTestSet(props.lift) ? <TestSetCard {...props} /> : <LiftCardInner {...props} />;
+}
+
+// First time doing a new lift: log one test set and the app sets its starting max.
+function TestSetCard({ lift, week, settings, setData }) {
+  const u = settings.units;
+  // With no logs yet the TM stays at max every week, so this week's intensity sets the work weight.
+  const plan = planForLift({ ...lift, max: 100 }, [], 0, settings);
+  const target = plan[Math.min(week, plan.length) - 1];
+  const [v, setV] = useState({ weight: '', reps: '', rir: null });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const ok = Number(v.weight) > 0 && Number(v.reps) > 0;
+  const est = ok ? maxFromTestSet(lift, v.weight, v.reps, v.rir ?? 0) : null;
+  const firstWeight = est ? mround(est * target.intensity, Number(settings.rounding)) : null;
+
+  async function save() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const row = await saveLift(lift.id, { max: Math.round(est * 10) / 10 });
+      setData((d) => ({ ...d, lifts: d.lifts.map((x) => (x.id === row.id ? row : x)) }));
+    } catch (e) {
+      setErr(e.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div id={`lift-${lift.id}`} className="card lift-card open">
+      <div className="lift-summary static">
+        <div className="ls-left">
+          <span className="ls-name">{lift.name}</span>
+          <span className="ls-rx">new lift · find your weight</span>
+        </div>
+      </div>
+      <div className="lift-body">
+        <p className="muted small test-hint">
+          Warm up, then pick a weight you can do about {target.repsPerSet} times. Do one set and enter what happened.
+        </p>
+        <div className="inputs">
+          <label>Weight ({u})
+            <input type="number" inputMode="decimal" step="any" value={v.weight}
+              onChange={(e) => setV({ ...v, weight: e.target.value })} />
+          </label>
+          <label>Reps
+            <input type="number" inputMode="numeric" value={v.reps}
+              onChange={(e) => setV({ ...v, reps: e.target.value })} />
+          </label>
+        </div>
+        <div className="field-label">Reps left in the tank</div>
+        <div className="chip-row">
+          {[0, 1, 2, 3, 4, 5].map((n) => (
+            <button key={n} className={`chip pick ${v.rir === n ? 'on' : ''}`}
+              onClick={() => setV({ ...v, rir: v.rir === n ? null : n })}>
+              {n === 5 ? '5+' : n}
+            </button>
+          ))}
+        </div>
+        <div className="card-foot">
+          <span className="muted small">
+            {firstWeight != null ? `Work sets: ${fmt(firstWeight)} ${u} · ${target.setGoal}×${target.repsPerSet}` : ''}
+          </span>
+          <button onClick={save} disabled={!ok || busy}>{busy ? 'Saving…' : 'Set weight'}</button>
+        </div>
+        {err && <p className="error">{err}</p>}
+      </div>
+    </div>
+  );
+}
+
+function LiftCardInner({ lift, week, day, variant, cycle, settings, logs, setData }) {
   const plan = useMemo(() => planForLift(lift, logs, variant, settings), [lift, logs, variant, settings]);
   const entry = plan[week - 1];
   const log = entry.log;

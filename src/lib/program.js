@@ -87,3 +87,34 @@ export function detectCurrentWeek({ logs, variant, programDays, settings, now = 
   if (ageDays > 7 || complete) wk += 1;
   return Math.min(Math.max(wk, floor), settings.weeks);
 }
+
+// Starting max from a test set: lifted `weight` for `reps` with `rir` reps left.
+// Uses this lift's own tables: at intensity p the program prescribes
+// repTargets(p) reps with rirTargets(p) in reserve, i.e. repTargets(p)+rirTargets(p)
+// reps to failure. Find the p whose capacity matches the test set (interpolated)
+// and return weight / p.
+export function maxFromTestSet(lift, weight, reps, rir = 0) {
+  const cap = Number(reps) + Number(rir || 0);
+  const pts = Object.keys(lift.rep_targets)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((p) => ({ p, c: Number(lookupByIntensity(lift.rep_targets, p)) + Number(lookupByIntensity(lift.rir_targets, p) || 0) }));
+  // capacity falls as intensity rises
+  let p;
+  if (cap >= pts[0].c) p = pts[0].p * (pts[0].c / cap) ** 0.25; // lighter than the table covers: gentle extrapolation
+  else if (cap <= pts[pts.length - 1].c) p = pts[pts.length - 1].p;
+  else {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      if (cap <= a.c && cap >= b.c) {
+        p = a.c === b.c ? a.p : a.p + ((a.c - cap) / (a.c - b.c)) * (b.p - a.p);
+        break;
+      }
+    }
+  }
+  return Number(weight) / p;
+}
+
+export function needsTestSet(lift) {
+  return !(Number(lift.max) > 0);
+}
