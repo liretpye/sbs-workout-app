@@ -79,10 +79,15 @@ export function detectCurrentWeek({ logs, variant, programDays, settings, now = 
   let wk = last.week;
   const ageDays = (now - new Date(last.updated_at).getTime()) / 86400000;
   const pds = programDays.filter((p) => p.variant === variant);
+  // A week is complete when every day has as many logged lifts as it has slots.
+  // Counting per day (not matching lift ids) keeps a finished week complete after
+  // a lift is swapped out of the program.
+  const slotsPerDay = new Map();
+  for (const pd of pds) slotsPerDay.set(pd.day, (slotsPerDay.get(pd.day) || 0) + 1);
   const complete =
     pds.length > 0 &&
-    pds.every((pd) =>
-      vlogs.some((l) => l.week === wk && l.day === pd.day && l.lift_id === pd.lift_id)
+    [...slotsPerDay].every(
+      ([day, n]) => new Set(vlogs.filter((l) => l.week === wk && l.day === day).map((l) => l.lift_id)).size >= n
     );
   if (ageDays > 7 || complete) wk += 1;
   return Math.min(Math.max(wk, floor), settings.weeks);
