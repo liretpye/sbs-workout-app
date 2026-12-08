@@ -38,7 +38,21 @@ export default function App() {
   const refresh = useCallback(async () => {
     try {
       setError(null);
-      const d = await loadAll();
+      let d;
+      // A freshly renewed sign-in token can be rejected for a few seconds when this
+      // device's clock runs slightly ahead of the server ("JWT issued at future").
+      for (let attempt = 0; ; attempt++) {
+        try {
+          d = await loadAll();
+          break;
+        } catch (e) {
+          if (attempt < 5 && /issued at future/i.test(e.message)) {
+            await new Promise((r) => setTimeout(r, 1500));
+            continue;
+          }
+          throw e;
+        }
+      }
       setData(d);
       setPhase('ready');
     } catch (e) {
@@ -93,10 +107,12 @@ export default function App() {
         <div className="card error-card">
           <h2>Couldn't load data</h2>
           <p>{error}</p>
-          <p className="muted">
-            Make sure you ran <code>schema.sql</code> and <code>seed.sql</code> in your Supabase
-            project's SQL editor.
-          </p>
+          {/does not exist|schema cache/i.test(error || '') && (
+            <p className="muted">
+              Make sure you ran <code>schema.sql</code> and <code>seed.sql</code> in your Supabase
+              project's SQL editor.
+            </p>
+          )}
           <div className="row">
             <button onClick={() => setPhase('loading')}>Retry</button>
             <button className="secondary" onClick={() => setPhase('connect')}>
