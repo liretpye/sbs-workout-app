@@ -19,8 +19,8 @@ export default function Progress({ data }) {
   const cycleLifts = useMemo(
     () =>
       isPast && pastMeta
-        ? lifts.map((l) => ({ ...l, max: Number(pastMeta.maxes?.[l.id] ?? l.max) }))
-        : lifts,
+        ? lifts.map((l) => ({ ...l, max: Number(pastMeta.maxes?.[l.id] ?? l.max) })).filter((l) => l.max > 0)
+        : lifts.filter((l) => Number(l.max) > 0), // new lifts awaiting a test set have no history
     [lifts, isPast, pastMeta]
   );
 
