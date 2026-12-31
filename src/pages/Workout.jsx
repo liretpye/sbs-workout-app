@@ -312,7 +312,7 @@ function LiftCardInner({ lift, week, day, variant, cycle, settings, logs, setDat
               <div className="rx-sub">RIR target {entry.rirTarget} · TM {fmt(entry.tm)} · single @8 ≈ {fmt(singleSuggested)}</div>
             </div>
           </div>
-          {plates && <PlateMath weight={entry.weight} units={u} />}
+          {plates && <PlateMath weight={entry.weight} units={u} lift={lift} setData={setData} />}
 
           <div className="field-label">Sets completed</div>
           <div className="set-dots">
@@ -394,22 +394,65 @@ function summarize(sets, rir, entry) {
   return { text: `${sets}×${entry.repsPerSet} @ RIR ${r} · ${pct > 0 ? `+${pct}%` : '0%'}`, tone: pct > 0 ? 'up' : 'even' };
 }
 
-function PlateMath({ weight, units }) {
+// Plate math for a bar or a plate-loaded machine. lifts.start_weight: null = standard bar;
+// a number = machine, whose own starting weight counts toward the total.
+function PlateMath({ weight, units, lift, setData }) {
   const bar = units === 'kg' ? 20 : 45;
   const sizes = units === 'kg' ? [25, 20, 15, 10, 5, 2.5, 1.25] : [45, 25, 15, 10, 5, 2.5, 1.25];
-  if (weight < bar) {
-    return <div className="plate-math">below bar weight ({bar} {units} bar)</div>;
+  const saved = lift.start_weight;
+  const isMachine = saved !== null && saved !== undefined;
+  const [startInput, setStartInput] = useState(isMachine ? String(saved) : '');
+  const [err, setErr] = useState(null);
+  const start = isMachine ? Number(saved) || 0 : bar;
+
+  async function setStart(value) {
+    setErr(null);
+    try {
+      const row = await saveLift(lift.id, { start_weight: value });
+      setData((d) => ({ ...d, lifts: d.lifts.map((x) => (x.id === row.id ? row : x)) }));
+    } catch (e) {
+      setErr(e.message);
+    }
   }
-  let per = (weight - bar) / 2;
+
+  let per = (weight - start) / 2;
   const out = [];
-  for (const s of sizes) {
-    while (per >= s - 1e-9) { out.push(s); per -= s; }
+  if (per > 0) {
+    for (const s of sizes) {
+      while (per >= s - 1e-9) { out.push(s); per -= s; }
+    }
   }
+
   return (
     <div className="plate-math">
-      {bar} {units} bar · per side:{' '}
-      {out.length ? out.map((p, i) => <span key={i} className="plate">{p}</span>) : 'empty bar'}
-      {per > 1e-9 && <span className="muted"> (+{per.toFixed(2)} unrounded)</span>}
+      <div className="pm-toggle">
+        <button className={`chip pick ${!isMachine ? 'on' : ''}`} onClick={() => isMachine && setStart(null)}>
+          {bar} {units === 'kg' ? 'kg' : 'lb'} bar
+        </button>
+        <button className={`chip pick ${isMachine ? 'on' : ''}`}
+          onClick={() => { if (!isMachine) { setStartInput('0'); setStart(0); } }}>
+          Machine
+        </button>
+        {isMachine && (
+          <label className="pm-start">
+            starting weight
+            <input type="number" inputMode="decimal" step="any" min="0" value={startInput}
+              onChange={(e) => setStartInput(e.target.value)}
+              onBlur={() => { const v = Number(startInput) || 0; if (v !== Number(saved)) setStart(v); }} />
+            {units}
+          </label>
+        )}
+      </div>
+      {weight < start ? (
+        <div>below the {isMachine ? 'machine\'s starting weight' : 'bar weight'}</div>
+      ) : (
+        <div>
+          per side:{' '}
+          {out.length ? out.map((p, i) => <span key={i} className="plate">{p}</span>) : isMachine ? 'no plates' : 'empty bar'}
+          {per > 1e-9 && <span className="muted"> (+{per.toFixed(2)} unrounded)</span>}
+        </div>
+      )}
+      {err && <div className="error small">{/start_weight/.test(err) ? 'Database needs migration-006-start-weight.sql' : err}</div>}
     </div>
   );
 }

@@ -608,3 +608,8 @@ table.targets td input { width: 58px; }
 
 .lift-summary.static { cursor: default; }
 .test-hint { margin: 0 0 12px; }
+
+.pm-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.pm-toggle .chip.pick { width: auto; padding: 6px 12px; }
+.pm-start { display: inline-flex; flex-direction: row; align-items: center; margin: 0; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+.pm-start input { width: 64px; padding: 6px 8px; text-align: center; }
