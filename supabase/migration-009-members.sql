@@ -62,11 +62,11 @@ create index if not exists routine_logs_user_date on routine_logs (user_id, date
 do $$
 declare
   t text;
-  owner uuid := (select i.user_id from auth.identities i where i.provider = 'github' and i.provider_id = '31107239');
+  owner_id uuid := (select i.user_id from auth.identities i where i.provider = 'github' and i.provider_id = '31107239');
 begin
   foreach t in array array['settings','lifts','program_days','logs','accessories','cycles','offday_logs'] loop
     execute format('alter table %I add column if not exists user_id uuid references auth.users(id) on delete cascade', t);
-    execute format('update %I set user_id = %L where user_id is null', t, owner);
+    execute format('update %I set user_id = %L where user_id is null', t, owner_id);
     execute format('alter table %I alter column user_id set default auth.uid()', t);
     execute format('alter table %I alter column user_id set not null', t);
   end loop;
