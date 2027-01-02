@@ -86,3 +86,14 @@ export async function verifyEmailCode(email, token) {
   const { error } = await getClient().auth.verifyOtp({ email, token, type: 'email' });
   if (error) throw new Error(error.message);
 }
+
+export async function signInWithPassword(email, password) {
+  const { error } = await getClient().auth.signInWithPassword({ email, password });
+  if (error) throw new Error(error.message);
+}
+
+// Set or change the signed-in member's password.
+export async function setPassword(password) {
+  const { error } = await getClient().auth.updateUser({ password });
+  if (error) throw new Error(error.message);
+}
