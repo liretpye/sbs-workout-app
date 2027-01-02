@@ -638,3 +638,7 @@ table.targets td input { width: 58px; }
 .person-switch { margin-bottom: 0; }
 .login-or { text-align: center; color: var(--muted); font-size: 0.8rem; margin: 4px 0; }
 .login-email { display: flex; flex-direction: column; gap: 8px; }
+
+.login-code { text-align: center; font-size: 1.4rem; letter-spacing: 0.3em; font-variant-numeric: tabular-nums; }
+.link-btn { background: none; border: none; color: var(--accent); padding: 4px; font-size: 0.85rem; }
+.link-btn:disabled { color: var(--muted); }
