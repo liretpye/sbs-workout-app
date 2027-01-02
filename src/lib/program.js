@@ -13,10 +13,16 @@ export function programFromLift(lift, settings) {
 }
 
 // logs: all log rows; returns {week: {...}} for one lift in one variant+cycle
+// If a lift has more than one log in a week (it moved to another day mid-week),
+// the most recently saved one counts.
 export function logsForLift(logs, variant, liftId, cycle = 1) {
   const out = {};
+  const at = {};
   for (const l of logs) {
     if (l.variant === variant && l.lift_id === liftId && (l.cycle ?? 1) === cycle) {
+      const t = l.updated_at ? Date.parse(l.updated_at) : 0;
+      if (at[l.week] !== undefined && t < at[l.week]) continue;
+      at[l.week] = t;
       out[l.week] = {
         setsCompleted: nn(l.sets_completed),
         rirLastSet: nn(l.rir_last_set),
