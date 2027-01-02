@@ -79,3 +79,10 @@ export async function signInWithEmail(email) {
   });
   if (error) throw new Error(error.message);
 }
+
+// Sign in with the code from the sign-in email. Used instead of the link so the
+// session lands in whichever browser or home-screen app the code is typed into.
+export async function verifyEmailCode(email, token) {
+  const { error } = await getClient().auth.verifyOtp({ email, token, type: 'email' });
+  if (error) throw new Error(error.message);
+}

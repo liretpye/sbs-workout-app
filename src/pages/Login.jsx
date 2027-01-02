@@ -1,25 +1,49 @@
 import React, { useState } from 'react';
-import { signInWithGitHub, signInWithEmail, signOut } from '../lib/supabase.js';
+import { signInWithGitHub, signInWithEmail, verifyEmailCode, signOut } from '../lib/supabase.js';
 import logo from '../assets/logo.png';
 
 // denied: signed in, but this GitHub account isn't the owner.
 export default function Login({ denied, user, onSignedOut }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => {
+    try { return localStorage.getItem('sbs-login-email') || ''; } catch { return ''; }
+  });
   const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
 
-  async function sendLink(e) {
+  function friendly(msg) {
+    if (/rate limit|security purposes|too many/i.test(msg)) return 'Too many emails sent for now. Use the code from your last email, or wait a few minutes and try again.';
+    if (/signups not allowed|not found|otp_disabled/i.test(msg)) return "That email doesn't have access.";
+    if (/expired|invalid/i.test(msg)) return 'That code is wrong or has expired. Request a new one.';
+    return msg;
+  }
+
+  async function sendCode(e) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
+      try { localStorage.setItem('sbs-login-email', email.trim()); } catch {}
       await signInWithEmail(email.trim());
       setSent(true);
     } catch (err) {
-      setError(/signups not allowed|not found|otp_disabled/i.test(err.message) ? "That email doesn't have access." : err.message);
+      setError(friendly(err.message));
     }
     setBusy(false);
+  }
+
+  async function submitCode(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await verifyEmailCode(email.trim(), code.trim());
+      // the app picks up the new session and loads
+    } catch (err) {
+      setError(friendly(err.message));
+      setBusy(false);
+    }
   }
 
   async function go() {
@@ -67,12 +91,25 @@ export default function Login({ denied, user, onSignedOut }) {
             </button>
             <div className="login-or">or</div>
             {sent ? (
-              <p>Check <strong>{email}</strong> for a sign-in link.</p>
+              <form className="login-email" onSubmit={submitCode}>
+                <p className="muted small">Enter the code from the email sent to <strong>{email}</strong>.</p>
+                <input type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="Code"
+                  className="login-code" maxLength={10} value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus />
+                <button disabled={busy || code.length < 6}>{busy ? 'Signing in…' : 'Sign in'}</button>
+                <button type="button" className="link-btn" onClick={() => { setSent(false); setCode(''); setError(null); }}>
+                  Use a different email or send a new code
+                </button>
+              </form>
             ) : (
-              <form className="login-email" onSubmit={sendLink}>
+              <form className="login-email" onSubmit={sendCode}>
                 <input type="email" required placeholder="Email" value={email} autoComplete="email"
                   onChange={(e) => setEmail(e.target.value)} />
-                <button className="secondary" disabled={busy || !email.trim()}>Email me a link</button>
+                <button className="secondary" disabled={busy || !email.trim()}>Email me a code</button>
+                <button type="button" className="link-btn" disabled={!email.trim()}
+                  onClick={() => { setSent(true); setError(null); }}>
+                  I already have a code
+                </button>
               </form>
             )}
           </>
