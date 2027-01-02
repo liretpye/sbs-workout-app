@@ -1,20 +1,41 @@
 import { getClient } from './supabase.js';
 
-// Loads everything the app needs in one pass.
-export async function loadAll() {
+// Signed-in person. Every table carries user_id (default auth.uid()); members can
+// read each other's rows (to see progress) but write only their own, so reads
+// filter by user explicitly.
+let currentUid = null;
+export function setCurrentUser(uid) { currentUid = uid; }
+export function getCurrentUser() { return currentUid; }
+
+export async function loadProfiles() {
+  const sb = getClient();
+  const { data, error } = await sb.from('profiles').select('*').order('name');
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  return data;
+}
+
+export async function saveProfile(patch) {
+  const sb = getClient();
+  const { data, error } = await sb.from('profiles').update(patch).eq('user_id', currentUid).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// Loads everything the SBS side of the app needs for one person.
+export async function loadAll(uid = currentUid) {
   const sb = getClient();
   const [settings, lifts, programDays, logs, accessories, cycles] = await Promise.all([
-    sb.from('settings').select('*').eq('id', 1).single(),
-    sb.from('lifts').select('*').order('sort'),
-    sb.from('program_days').select('*').order('variant').order('day').order('position'),
-    sb.from('logs').select('*'),
-    sb.from('accessories').select('*'),
-    sb.from('cycles').select('*').order('cycle'),
+    sb.from('settings').select('*').eq('user_id', uid).single(),
+    sb.from('lifts').select('*').eq('user_id', uid).order('sort'),
+    sb.from('program_days').select('*').eq('user_id', uid).order('variant').order('day').order('position'),
+    sb.from('logs').select('*').eq('user_id', uid),
+    sb.from('accessories').select('*').eq('user_id', uid),
+    sb.from('cycles').select('*').eq('user_id', uid).order('cycle'),
   ]);
   for (const r of [settings, lifts, programDays, logs, accessories, cycles]) {
     if (r.error) throw Object.assign(new Error(r.error.message), { code: r.error.code });
   }
-  const offday = await loadOffday();
+  const offday = await loadOffday(uid);
   return {
     offday: offday.rows,
     offdayMissing: offday.missing,
@@ -29,7 +50,7 @@ export async function loadAll() {
 
 export async function saveSettings(patch) {
   const sb = getClient();
-  const { data, error } = await sb.from('settings').update(patch).eq('id', 1).select().single();
+  const { data, error } = await sb.from('settings').update(patch).eq('user_id', currentUid).select().single();
   if (error) throw new Error(error.message);
   return data;
 }
@@ -83,7 +104,7 @@ export async function resetProgram({ endingCycle, snapshotMaxes, newMaxes }) {
     if (error) throw new Error(error.message);
   }
   const { data, error } = await sb.from('settings')
-    .update({ current_week: 1, cycle: endingCycle + 1 }).eq('id', 1).select().single();
+    .update({ current_week: 1, cycle: endingCycle + 1 }).eq('user_id', currentUid).select().single();
   if (error) throw new Error(error.message);
   return data;
 }
@@ -91,11 +112,11 @@ export async function resetProgram({ endingCycle, snapshotMaxes, newMaxes }) {
 // Permanently delete all past-cycle history (keeps the active cycle untouched).
 export async function wipePastCycles(currentCycle) {
   const sb = getClient();
-  let r = await sb.from('logs').delete().lt('cycle', currentCycle);
+  let r = await sb.from('logs').delete().eq('user_id', currentUid).lt('cycle', currentCycle);
   if (r.error) throw new Error(r.error.message);
-  r = await sb.from('accessories').delete().lt('cycle', currentCycle);
+  r = await sb.from('accessories').delete().eq('user_id', currentUid).lt('cycle', currentCycle);
   if (r.error) throw new Error(r.error.message);
-  r = await sb.from('cycles').delete().lt('cycle', currentCycle);
+  r = await sb.from('cycles').delete().eq('user_id', currentUid).lt('cycle', currentCycle);
   if (r.error) throw new Error(r.error.message);
 }
 
@@ -103,9 +124,9 @@ export async function wipePastCycles(currentCycle) {
 
 // Off-day logs live in their own table; tolerate it not existing yet
 // (migration-004 not run) so the rest of the app keeps working.
-export async function loadOffday() {
+export async function loadOffday(uid = currentUid) {
   const sb = getClient();
-  const { data, error } = await sb.from('offday_logs').select('*').order('date');
+  const { data, error } = await sb.from('offday_logs').select('*').eq('user_id', uid).order('date');
   if (error) return { rows: [], missing: true };
   return { rows: data, missing: false };
 }
@@ -125,4 +146,28 @@ export async function deleteOffday(id) {
   const sb = getClient();
   const { error } = await sb.from('offday_logs').delete().eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+// ---------- routine programs (sets x rep range @ RPE) ----------
+
+export async function loadRoutine(uid = currentUid) {
+  const sb = getClient();
+  const [ex, logs] = await Promise.all([
+    sb.from('routine_exercises').select('*').eq('user_id', uid).order('day').order('position'),
+    sb.from('routine_logs').select('*').eq('user_id', uid).order('date'),
+  ]);
+  for (const r of [ex, logs]) if (r.error) throw Object.assign(new Error(r.error.message), { code: r.error.code });
+  const offday = await loadOffday(uid);
+  return { exercises: ex.data, routineLogs: logs.data, offday: offday.rows, offdayMissing: offday.missing };
+}
+
+export async function saveRoutineLog(row) {
+  const sb = getClient();
+  const payload = { date: row.date, day: row.day, exercise_id: row.exercise_id, data: row.data, updated_at: new Date().toISOString() };
+  const q = row.id
+    ? sb.from('routine_logs').update(payload).eq('id', row.id)
+    : sb.from('routine_logs').insert(payload);
+  const { data, error } = await q.select().single();
+  if (error) throw new Error(error.message);
+  return data;
 }

@@ -69,3 +69,13 @@ export async function signInWithGitHub() {
 export async function signOut() {
   await getClient().auth.signOut();
 }
+
+// Email sign-in link. Only existing members: no new accounts are created here.
+export async function signInWithEmail(email) {
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { error } = await getClient().auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+  });
+  if (error) throw new Error(error.message);
+}

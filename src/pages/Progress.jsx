@@ -7,7 +7,7 @@ const C = { series: '#3987e5', grid: 'rgba(145,160,173,0.16)', axis: '#91a0ad' }
 
 const epley = (w, r) => w * (1 + r / 30);
 
-export default function Progress({ data }) {
+export default function Progress({ data, person }) {
   const { settings, lifts, programDays, logs, cycles = [] } = data;
   const variant = settings.days_per_week;
   const activeCycle = settings.cycle ?? 1;
@@ -83,7 +83,7 @@ export default function Progress({ data }) {
   return (
     <div className="page">
       <h2 className="progress-title">
-        Progress · {isPast ? `cycle ${selCycle}` : `cycle ${activeCycle}`} · through week {currentWeek}
+        Progress{person ? ` · ${person.name}` : ''} · {isPast ? `cycle ${selCycle}` : `cycle ${activeCycle}`} · through week {currentWeek}
       </h2>
 
       {(cycles.length > 0) && (
@@ -161,7 +161,7 @@ export default function Progress({ data }) {
 
 /* ---------- off-day weekly summary ---------- */
 
-function OffdaySummary({ rows, goal }) {
+export function OffdaySummary({ rows, goal = 100, custom = false }) {
   const weeks = useMemo(() => {
     if (!rows.length) return [];
     const thisWk = weekStart(isoDate());
@@ -177,12 +177,33 @@ function OffdaySummary({ rows, goal }) {
         goalDays: pushDays.filter((r) => (r.data?.sets ?? 0) * 10 >= goal).length,
         thigh: inWk.filter((r) => r.kind === 'adductor' && Object.keys(r.data || {}).length).length,
         minutes: inWk.filter((r) => r.kind === 'activity').reduce((n, r) => n + (Number(r.data?.minutes) || 0), 0),
+        activities: inWk.filter((r) => r.kind === 'activity').length,
       });
     }
     return out;
   }, [rows, goal]);
 
   if (!weeks.length) return null;
+  if (custom) {
+    return (
+      <div className="card chart-card">
+        <h3>Off-day</h3>
+        <p className="muted chart-sub">Weekly totals, Monday to Sunday</p>
+        <table className="od-table">
+          <thead><tr><th>Week of</th><th>Activities</th><th>Time</th></tr></thead>
+          <tbody>
+            {weeks.map((w) => (
+              <tr key={w.week}>
+                <td>{prettyDate(w.week, { month: 'short', day: 'numeric' })}</td>
+                <td>{w.activities}</td>
+                <td>{w.minutes} min</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
   return (
     <div className="card chart-card">
       <h3>Off-day</h3>
@@ -257,7 +278,7 @@ function StatTile({ lift, series, units, view }) {
   );
 }
 
-function Sparkline({ values }) {
+export function Sparkline({ values }) {
   if (!values.length) return null;
   const w = 120, h = 30, p = 3;
   const min = Math.min(...values), max = Math.max(...values);
@@ -277,7 +298,7 @@ function Sparkline({ values }) {
 
 /* ---------- line chart ---------- */
 
-function LineChart({ points, domainWeeks, tip }) {
+export function LineChart({ points, domainWeeks, tip, xLabel = (w) => `W${w}`, tipTitle = (h) => `Week ${h.week}` }) {
   const W = 360, H = 190, ML = 40, MR = 12, MT = 12, MB = 24;
   const [hover, setHover] = useState(null);
   const svgRef = useRef(null);
@@ -317,7 +338,7 @@ function LineChart({ points, domainWeeks, tip }) {
           </g>
         ))}
         {Array.from({ length: domainWeeks }, (_, i) => i + 1).map((w) => w % xEvery === (1 % xEvery) && (
-          <text key={w} x={x(w)} y={H - 8} textAnchor="middle" fontSize="9" fill={C.axis}>W{w}</text>
+          <text key={w} x={x(w)} y={H - 8} textAnchor="middle" fontSize="9" fill={C.axis}>{xLabel(w)}</text>
         ))}
         <path d={path} fill="none" stroke={C.series} strokeWidth="2"
           strokeLinecap="round" strokeLinejoin="round" />
@@ -333,7 +354,7 @@ function LineChart({ points, domainWeeks, tip }) {
         )}
       </svg>
       <div className="chart-tip" style={{ visibility: h ? 'visible' : 'hidden' }}>
-        {h && (<><strong>Week {h.week}</strong> · {tip(h)}</>)}
+        {h && (<><strong>{tipTitle(h)}</strong> · {tip(h)}</>)}
       </div>
     </div>
   );
@@ -428,7 +449,7 @@ function compact(n) {
   return String(Math.round(n));
 }
 
-function fmt(n) {
+export function fmt(n) {
   if (n === null || n === undefined) return '—';
   const r = Math.round(n * 10) / 10;
   return String(r);
