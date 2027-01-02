@@ -1,11 +1,26 @@
 import React, { useState } from 'react';
-import { signInWithGitHub, signOut } from '../lib/supabase.js';
+import { signInWithGitHub, signInWithEmail, signOut } from '../lib/supabase.js';
 import logo from '../assets/logo.png';
 
 // denied: signed in, but this GitHub account isn't the owner.
 export default function Login({ denied, user, onSignedOut }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+
+  async function sendLink(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await signInWithEmail(email.trim());
+      setSent(true);
+    } catch (err) {
+      setError(/signups not allowed|not found|otp_disabled/i.test(err.message) ? "That email doesn't have access." : err.message);
+    }
+    setBusy(false);
+  }
 
   async function go() {
     setBusy(true);
@@ -50,6 +65,16 @@ export default function Login({ denied, user, onSignedOut }) {
               </svg>
               {busy ? 'Opening GitHub…' : 'Sign in with GitHub'}
             </button>
+            <div className="login-or">or</div>
+            {sent ? (
+              <p>Check <strong>{email}</strong> for a sign-in link.</p>
+            ) : (
+              <form className="login-email" onSubmit={sendLink}>
+                <input type="email" required placeholder="Email" value={email} autoComplete="email"
+                  onChange={(e) => setEmail(e.target.value)} />
+                <button className="secondary" disabled={busy || !email.trim()}>Email me a link</button>
+              </form>
+            )}
           </>
         )}
         {error && <p className="error">Sign-in failed: {error}</p>}

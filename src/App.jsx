@@ -6,8 +6,9 @@ import Progress from './pages/Progress.jsx';
 import Offday from './pages/Offday.jsx';
 import Setup from './pages/Setup.jsx';
 import Login from './pages/Login.jsx';
+import { RoutineWorkout, RoutineProgress, RoutineSetup } from './pages/Routine.jsx';
 import { getStoredConfig, getSession, onAuthChange, signOut } from './lib/supabase.js';
-import { loadAll } from './lib/store.js';
+import { loadAll, loadRoutine, loadProfiles, setCurrentUser } from './lib/store.js';
 
 function Clock() {
   const [now, setNow] = useState(new Date());
@@ -35,6 +36,18 @@ export default function App() {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('workout');
 
+  // Who is signed in decides which program to load: 'sbs' (linear progression)
+  // or 'routine' (fixed sets x rep range at RPE).
+  async function loadForUser() {
+    const s = await getSession();
+    const people = await loadProfiles();
+    const me = people.find((p) => p.user_id === s?.user?.id);
+    if (!me) throw Object.assign(new Error('not a member'), { code: 'PGRST116' });
+    setCurrentUser(me.user_id);
+    const d = me.program === 'routine' ? await loadRoutine(me.user_id) : await loadAll(me.user_id);
+    return { ...d, profile: me, people };
+  }
+
   const refresh = useCallback(async () => {
     try {
       setError(null);
@@ -43,7 +56,7 @@ export default function App() {
       // device's clock runs slightly ahead of the server ("JWT issued at future").
       for (let attempt = 0; ; attempt++) {
         try {
-          d = await loadAll();
+          d = await loadForUser();
           break;
         } catch (e) {
           if (attempt < 5 && /issued at future/i.test(e.message)) {
@@ -124,6 +137,8 @@ export default function App() {
     );
   }
 
+  const routine = data?.profile?.program === 'routine';
+
   return (
     <div className="app">
       <header className="topbar">
@@ -149,15 +164,66 @@ export default function App() {
         </button>
       </nav>
       {tab === 'workout' ? (
-        <Workout data={data} setData={setData} />
+        routine ? <RoutineWorkout data={data} setData={setData} /> : <Workout data={data} setData={setData} />
       ) : tab === 'offday' ? (
-        <Offday data={data} setData={setData} />
+        <Offday data={data} setData={setData} custom={routine} />
       ) : tab === 'progress' ? (
-        <Progress data={data} />
+        <ProgressTab data={data} />
+      ) : routine ? (
+        <RoutineSetup data={data} setData={setData} user={user}
+          onSignOut={async () => { await signOut(); setData(null); setPhase('login'); }} />
       ) : (
         <Setup data={data} setData={setData} user={user} onReconnect={() => setPhase('connect')} onReload={refresh}
           onSignOut={async () => { await signOut(); setData(null); setPhase('login'); }} />
       )}
     </div>
+  );
+}
+
+// Progress for yourself or another member (read-only). Each person's data is
+// loaded with their own program type.
+function ProgressTab({ data }) {
+  const me = data.profile;
+  const people = [me, ...(data.people || []).filter((p) => p.user_id !== me.user_id)];
+  const [who, setWho] = useState(me.user_id);
+  const [others, setOthers] = useState({});
+  const [err, setErr] = useState(null);
+  const person = people.find((p) => p.user_id === who) || me;
+
+  useEffect(() => {
+    if (who === me.user_id || others[who]) return;
+    let live = true;
+    (person.program === 'routine' ? loadRoutine(who) : loadAll(who))
+      .then((d) => live && setOthers((o) => ({ ...o, [who]: d })))
+      .catch((e) => live && setErr(e.message));
+    return () => { live = false; };
+  }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const d = who === me.user_id ? data : others[who];
+  const self = who === me.user_id;
+
+  return (
+    <>
+      {people.length > 1 && (
+        <div className="page person-switch-wrap">
+          <div className="seg-control person-switch">
+            {people.map((p) => (
+              <button key={p.user_id} className={p.user_id === who ? 'active' : ''} onClick={() => { setErr(null); setWho(p.user_id); }}>
+                {p.user_id === me.user_id ? 'You' : p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {err ? (
+        <div className="page"><div className="card"><p className="error">Couldn't load {person.name}'s progress: {err}</p></div></div>
+      ) : !d ? (
+        <div className="page"><p className="muted">Loading {person.name}'s progress…</p></div>
+      ) : person.program === 'routine' ? (
+        <RoutineProgress data={d} person={self ? null : person} />
+      ) : (
+        <Progress data={d} person={self ? null : person} />
+      )}
+    </>
   );
 }

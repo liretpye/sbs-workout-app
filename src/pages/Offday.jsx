@@ -5,7 +5,7 @@ import {
   lastBefore, weekStart, prettyDate,
 } from '../lib/offday.js';
 
-export default function Offday({ data, setData }) {
+export default function Offday({ data, setData, custom = false }) {
   const { settings, offday = [], offdayMissing } = data;
   const today = isoDate();
   const [date, setDate] = useState(today);
@@ -49,11 +49,11 @@ export default function Offday({ data, setData }) {
         </div>
       </div>
 
-      <PushupCard key={`p-${date}`} date={date} rows={offday} goal={settings.pushup_goal ?? 100}
-        row={rows.find((r) => r.kind === 'pushups')} put={put} />
-      <AdductorCard key={`a-${date}`} date={date} rows={offday} settings={settings} setData={setData}
-        row={rows.find((r) => r.kind === 'adductor')} put={put} />
-      <ActivityCard key={`x-${date}`} date={date} all={offday}
+      {!custom && <PushupCard key={`p-${date}`} date={date} rows={offday} goal={settings.pushup_goal ?? 100}
+        row={rows.find((r) => r.kind === 'pushups')} put={put} />}
+      {!custom && <AdductorCard key={`a-${date}`} date={date} rows={offday} settings={settings} setData={setData}
+        row={rows.find((r) => r.kind === 'adductor')} put={put} />}
+      <ActivityCard key={`x-${date}`} date={date} all={offday} defaults={custom ? [] : DEFAULT_ACTIVITIES}
         rows={rows.filter((r) => r.kind === 'activity').sort((a, b) => a.id - b.id)} put={put} drop={drop} />
     </div>
   );
@@ -249,12 +249,12 @@ function AdductorCard({ date, rows, row, settings, setData, put }) {
 
 /* ---------- activities ---------- */
 
-function ActivityCard({ date, all, rows, put, drop }) {
+function ActivityCard({ date, all, rows, put, drop, defaults = DEFAULT_ACTIVITIES }) {
   const names = useMemo(() => {
-    const seen = new Set(DEFAULT_ACTIVITIES);
+    const seen = new Set(defaults);
     for (const r of all) if (r.kind === 'activity' && r.data?.name) seen.add(r.data.name);
     return [...seen];
-  }, [all]);
+  }, [all, defaults]);
   const [custom, setCustom] = useState('');
 
   async function add(name) {

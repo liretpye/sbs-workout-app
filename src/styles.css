@@ -620,3 +620,21 @@ table.targets td input { width: 58px; }
 .chip.pick.incomplete-toggle.on { background: var(--amber, #d4a23c); border-color: var(--amber, #d4a23c); color: #1a1406; }
 .chip.hold { background: color-mix(in srgb, var(--amber, #d4a23c) 18%, transparent); color: var(--amber, #d4a23c); border-color: transparent; }
 .ds-check.incomplete { background: color-mix(in srgb, var(--amber, #d4a23c) 22%, transparent); color: var(--amber, #d4a23c); border-color: transparent; font-weight: 800; }
+
+/* ---------- routine program (partner) ---------- */
+.rt-suggest { font-weight: 600; margin-bottom: 2px; }
+.rt-suggest.up { color: var(--green); }
+.rt-last { margin-bottom: 10px; }
+.rt-sets { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.rt-set { display: flex; align-items: center; gap: 12px; }
+.rt-set-label { width: 44px; color: var(--muted); font-size: 0.85rem; }
+.rt-set-inputs { display: flex; gap: 6px; flex-wrap: wrap; }
+.rt-rpe .chip.pick { min-width: 40px; }
+.rt-tile { text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.rt-tile.sel { border-color: var(--accent); }
+.rt-prog td { text-align: left; }
+.rt-prog td:last-child { color: var(--muted); }
+.person-switch-wrap { padding-bottom: 0; }
+.person-switch { margin-bottom: 0; }
+.login-or { text-align: center; color: var(--muted); font-size: 0.8rem; margin: 4px 0; }
+.login-email { display: flex; flex-direction: column; gap: 8px; }
