@@ -3,6 +3,7 @@ import { saveRoutineLog, saveProfile } from '../lib/store.js';
 import { isoDate, addDays, prettyDate } from '../lib/offday.js';
 import { suggest, lastLog, nextDay, hasWork, metric, metricLabel } from '../lib/routine.js';
 import { LineChart, Sparkline, OffdaySummary, fmt } from './Progress.jsx';
+import PasswordCard from './PasswordCard.jsx';
 
 const RPES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 
@@ -331,6 +332,8 @@ export function RoutineSetup({ data, setData, user, onSignOut }) {
           </span>
         </div>
       </div>
+
+      <PasswordCard email={user?.email} />
 
       <div className="card">
         <h3>Program</h3>
