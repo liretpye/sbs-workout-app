@@ -27,6 +27,7 @@ export function logsForLift(logs, variant, liftId, cycle = 1) {
         setsCompleted: nn(l.sets_completed),
         rirLastSet: nn(l.rir_last_set),
         singleAt8: nn(l.single_at8),
+        incomplete: !!l.incomplete,
         video: l.video,
         notes: l.notes,
       };
@@ -77,7 +78,7 @@ export function detectCurrentWeek({ logs, variant, programDays, settings, now = 
   const cycle = settings.cycle ?? 1;
   const vlogs = logs.filter(
     (l) => l.variant === variant && (l.cycle ?? 1) === cycle &&
-      l.sets_completed !== null && l.sets_completed !== undefined && l.updated_at
+      ((l.sets_completed !== null && l.sets_completed !== undefined) || l.incomplete) && l.updated_at
   );
   const floor = settings.current_week || 1;
   if (!vlogs.length) return Math.min(floor, settings.weeks);
