@@ -43,7 +43,7 @@ export default function Progress({ data }) {
         const logged = e.log.setsCompleted !== null && e.log.setsCompleted !== undefined;
         return {
           week: e.week, tm: e.tm, weight: e.weight, reps: e.repsPerSet, setGoal: e.setGoal,
-          logged, sets: e.log.setsCompleted ?? null,
+          logged, sets: e.log.setsCompleted ?? null, incomplete: !!e.log.incomplete,
           rm: logged && e.log.setsCompleted > 0 ? epley(e.weight, e.repsPerSet) : null,
         };
       });
@@ -140,7 +140,7 @@ export default function Progress({ data }) {
           tip={(pt) => {
             const s = sel[pt.week - 1];
             return view === 'est'
-              ? `est. 1RM ${fmt(s.tm)} ${u} · work ${fmt(s.weight)} ${u}${s.logged ? ` · ${s.sets}×${s.reps} done` : ' · not logged'}`
+              ? `est. 1RM ${fmt(s.tm)} ${u} · work ${fmt(s.weight)} ${u}${s.incomplete ? ' · incomplete' : s.logged ? ` · ${s.sets}×${s.reps} done` : ' · not logged'}`
               : `${s.sets}×${s.reps} @ ${fmt(s.weight)} ${u} → RM ≈ ${fmt(s.rm)} ${u}`;
           }}
         />

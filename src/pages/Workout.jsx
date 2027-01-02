@@ -35,7 +35,7 @@ export default function Workout({ data, setData }) {
           logs.some(
             (l) =>
               (l.cycle ?? 1) === cycle && l.variant === variant && l.week === week && l.day === d &&
-              l.lift_id === pd.lift_id && l.sets_completed !== null && l.sets_completed !== undefined
+              l.lift_id === pd.lift_id && ((l.sets_completed !== null && l.sets_completed !== undefined) || l.incomplete)
           )
         );
     }
@@ -109,8 +109,9 @@ function DaySummary({ day, week, variant, cycle, dayLifts, logs, settings }) {
     const log = logs.find(
       (l) => (l.cycle ?? 1) === cycle && l.variant === variant && l.week === week && l.day === day && l.lift_id === lift.id
     );
-    const done = log && log.sets_completed !== null && log.sets_completed !== undefined;
-    return { lift, entry, done };
+    const incomplete = !!log?.incomplete;
+    const done = !!log && (incomplete || (log.sets_completed !== null && log.sets_completed !== undefined));
+    return { lift, entry, done, incomplete };
   });
   const doneCount = rows.filter((r) => r.done).length;
   const u = settings.units;
@@ -131,10 +132,10 @@ function DaySummary({ day, week, variant, cycle, dayLifts, logs, settings }) {
         <div className="ds-bar-fill" style={{ width: rows.length ? `${(doneCount / rows.length) * 100}%` : 0 }} />
       </div>
       <ul className="ds-list">
-        {rows.map(({ lift, entry, done }) => (
+        {rows.map(({ lift, entry, done, incomplete }) => (
           <li key={lift.id}>
             <button className="ds-row" onClick={() => jump(lift.id)}>
-              <span className={`ds-check ${done ? 'done' : ''}`}>{done ? '✓' : ''}</span>
+              <span className={`ds-check ${incomplete ? 'incomplete' : done ? 'done' : ''}`}>{incomplete ? '–' : done ? '✓' : ''}</span>
               <span className="ds-name">{lift.name}</span>
               <span className="ds-rx">{needsTestSet(lift) ? 'test set' : `${fmt(entry.weight)} ${u} · ${entry.setGoal}×${entry.repsPerSet}`}</span>
             </button>
@@ -223,10 +224,11 @@ function LiftCardInner({ lift, week, day, variant, cycle, settings, logs, setDat
   const plan = useMemo(() => planForLift(lift, logs, variant, settings), [lift, logs, variant, settings]);
   const entry = plan[week - 1];
   const log = entry.log;
-  const logged = log.setsCompleted !== null && log.setsCompleted !== undefined;
+  const logged = log.incomplete || (log.setsCompleted !== null && log.setsCompleted !== undefined);
 
   const [open, setOpen] = useState(!logged);
   const [sets, setSets] = useState(log.setsCompleted ?? null);
+  const [incomplete, setIncomplete] = useState(!!log.incomplete);
   const [rir, setRir] = useState(log.rirLastSet ?? null);
   const [single, setSingle] = useState(log.singleAt8 ?? '');
   const [notes, setNotes] = useState(log.notes ?? '');
@@ -238,7 +240,7 @@ function LiftCardInner({ lift, week, day, variant, cycle, settings, logs, setDat
   // ----- autosave (debounced) -----
   const timerRef = useRef(null);
   const latest = useRef({});
-  latest.current = { sets, rir, single, notes, video };
+  latest.current = { sets, rir, single, notes, video, incomplete };
 
   function queueSave(next = {}) {
     Object.assign(latest.current, next);
@@ -257,6 +259,7 @@ function LiftCardInner({ lift, week, day, variant, cycle, settings, logs, setDat
         single_at8: v.single === '' ? null : Number(v.single),
         notes: v.notes || null,
         video: v.video || null,
+        incomplete: !!v.incomplete,
       });
       setSaveState('saved');
       setData((d) => {
@@ -273,20 +276,25 @@ function LiftCardInner({ lift, week, day, variant, cycle, settings, logs, setDat
   useEffect(() => () => clearTimeout(timerRef.current), []);
 
   const preview = useMemo(() => {
-    if (sets === null || week >= settings.weeks) return null;
+    if (week >= settings.weeks) return null;
+    if (incomplete) return { tm: entry.tm, pct: 0 };
+    if (sets === null) return null;
     const tm = previewNextTM(
       { ...entry, log: { setsCompleted: Number(sets), rirLastSet: rir } },
       lift, settings
     );
     const pct = ((tm - entry.tm) / entry.tm) * 100;
     return { tm, pct };
-  }, [sets, rir, entry, lift, settings, week]);
+  }, [sets, rir, incomplete, entry, lift, settings, week]);
 
   const u = settings.units;
   const singleSuggested = mround(entry.tm * Number(lift.single_at8_pct), Number(settings.rounding));
   const maxSets = Math.max(entry.setGoal + 3, sets ?? 0);
 
-  const resultChip = sets !== null ? summarize(sets, rir, entry) : null;
+  const resultChip = incomplete
+    ? { text: 'incomplete · weight holds', tone: 'hold' }
+    : sets !== null ? summarize(sets, rir, entry) : null;
+  const nextWeight = week < settings.weeks ? plan[week]?.weight : null;
 
   return (
     <div id={`lift-${lift.id}`} className={`card lift-card ${open ? 'open' : 'closed'}`}>
@@ -313,6 +321,19 @@ function LiftCardInner({ lift, week, day, variant, cycle, settings, logs, setDat
             </div>
           </div>
           {plates && <PlateMath weight={entry.weight} units={u} lift={lift} setData={setData} />}
+
+          <div className="outcome-row">
+            <button className={`chip pick incomplete-toggle ${incomplete ? 'on' : ''}`}
+              aria-pressed={incomplete}
+              onClick={() => { const next = !incomplete; setIncomplete(next); queueSave({ incomplete: next }); }}>
+              {incomplete ? '– Incomplete' : 'Mark incomplete'}
+            </button>
+            {incomplete && (
+              <span className="muted small">
+                Weight holds next week{nextWeight != null ? `: ${fmt(nextWeight)} ${u}` : ''}. Sets below are optional and won't change it.
+              </span>
+            )}
+          </div>
 
           <div className="field-label">Sets completed</div>
           <div className="set-dots">
@@ -370,7 +391,9 @@ function LiftCardInner({ lift, week, day, variant, cycle, settings, logs, setDat
           <div className="card-foot">
             {preview && (
               <span className={`preview ${preview.pct > 0 ? 'up' : preview.pct < 0 ? 'down' : ''}`}>
-                next week {fmt(mround(preview.tm * entry.intensity, Number(settings.rounding)))} {u} ({preview.pct >= 0 ? '+' : ''}{preview.pct.toFixed(1)}%)
+                {incomplete
+                  ? `next week ${nextWeight != null ? `${fmt(nextWeight)} ${u} ` : ''}(no change)`
+                  : <>next week {fmt(mround(preview.tm * entry.intensity, Number(settings.rounding)))} {u} ({preview.pct >= 0 ? '+' : ''}{preview.pct.toFixed(1)}%)</>}
               </span>
             )}
             <span className={`save-state ${saveState}`}>

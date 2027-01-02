@@ -31,6 +31,8 @@ function tableGet(table, num) {
 // prevTargets: { setGoal, rirTarget }
 // adj: {minus2plus, minus1_or_lowRIR, at_target, plus1..plus5}
 export function nextTM(prevTM, prevLog, prevTargets, adj) {
+  // Marked incomplete (ran out of time, skipped, etc.): not a result, so no change.
+  if (prevLog?.incomplete) return prevTM;
   const sets = prevLog?.setsCompleted;
   if (sets === null || sets === undefined || sets === '') return prevTM;
   const rir = numOrZero(prevLog.rirLastSet); // blank compares as 0, like Excel
@@ -69,7 +71,7 @@ export function computeLiftPlan(lift, logsByWeek, program) {
     const rirTarget = lookupByIntensity(program.rirTargets, intensity);
     const setGoal = adj.sets;
 
-    if (log.singleAt8 !== null && log.singleAt8 !== undefined && log.singleAt8 !== '') {
+    if (!log.incomplete && log.singleAt8 !== null && log.singleAt8 !== undefined && log.singleAt8 !== '') {
       tm = Number(log.singleAt8) / lift.single_at8_pct;
     } else if (w === 1) {
       tm = lift.max;
@@ -78,6 +80,7 @@ export function computeLiftPlan(lift, logsByWeek, program) {
       tm = nextTM(prev.tm, {
         setsCompleted: prev.log.setsCompleted,
         rirLastSet: prev.log.rirLastSet,
+        incomplete: prev.log.incomplete,
       }, { setGoal: prev.setGoal, rirTarget: prev.rirTarget }, adj);
     }
 
